@@ -81,8 +81,6 @@ Este projeto está licenciado sob a MIT License. Consulte o arquivo LICENSE para
 
 # 👥 Autores
 
-Desenvolvido por: 404xploit e Miranda-SJ
+Desenvolvido por: 404xploit
 
 https://github.com/404xploit
-
-https://github.com/Miranda-SJ
