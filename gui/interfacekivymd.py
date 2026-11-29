@@ -472,7 +472,7 @@ class ScannerApp(MDApp):
             buttons=[MDFlatButton(text="OK", on_release=lambda x: self.dialog.dismiss())]
         )
         self.dialog.open()
-        self.complete_scan()
+        self.complete_scan(-1)
 
     def clear_output(self):
         # Limpa os resultados exibidos
