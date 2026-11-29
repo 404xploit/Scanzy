@@ -370,6 +370,7 @@ class ScannerApp(MDApp):
         # Inicia a execução do scan
         if self.scanning:
             return
+        self.cancel_requested = False
 
         # Monta o comando do script bash
         cmd = [
@@ -440,7 +441,6 @@ class ScannerApp(MDApp):
         self.root.ids.progress_bar.opacity = 0
         self.scan_process = None
         if self.cancel_requested:
-            self.cancel_requested = False
             toast("Varredura cancelada!")
         elif return_code == 0:
             toast("Varredura concluída!")
