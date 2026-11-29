@@ -70,3 +70,16 @@ if bash "$ROOT_DIR/scanzy.sh" example.invalid 80 --proxy socks5://user:pass@127.
 fi
 
 echo "Scanzy regression tests passed."
+
+# The GUI launcher must resolve the Python entry point from the repository root.
+mkdir -p "$TMP_DIR/gui-bin"
+cat > "$TMP_DIR/gui-bin/python3" <<'PYTHON'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$SCANZY_GUI_CAPTURE"
+PYTHON
+chmod +x "$TMP_DIR/gui-bin/python3"
+export SCANZY_GUI_CAPTURE="$TMP_DIR/gui-args"
+PATH="$TMP_DIR/gui-bin:$PATH" bash "$ROOT_DIR/scanzy.sh" --gui
+grep -Fxq "$ROOT_DIR/gui/interfacekivymd.py" "$SCANZY_GUI_CAPTURE"
+
+echo "Scanzy GUI launcher test passed."

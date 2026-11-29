@@ -176,6 +176,13 @@ cleanup() {
     [[ -n "$TMP_DIR" && -d "$TMP_DIR" ]] && rm -rf -- "$TMP_DIR"
 }
 
+if [[ "${1:-}" == "--gui" ]]; then
+    shift
+    (($# == 0)) || die "--gui não aceita argumentos adicionais."
+    command -v python3 >/dev/null 2>&1 || die "A interface gráfica requer Python 3."
+    exec python3 "$SCRIPT_DIR/gui/interfacekivymd.py"
+fi
+
 if ((BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 3))); then
     die "Scanzy requer Bash 4.3 ou superior."
 fi
