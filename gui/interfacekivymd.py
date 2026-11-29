@@ -44,7 +44,7 @@ import os
 import logging
 import threading
 from pathlib import Path
-from subprocess import Popen, PIPE
+from subprocess import Popen, PIPE, STDOUT, TimeoutExpired
 
 # Importações do Kivy para interface gráfica
 from kivy.clock import Clock
@@ -71,7 +71,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Diretórios base e caminho para o script de varredura
-BASE_DIR = Path(__file__).parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 SCANZY_SCRIPT = BASE_DIR / "scanzy.sh"
 
 # Registro da fonte personalizada
@@ -159,7 +159,7 @@ MDScreen:
                         id: timeout
                         hint_text: "Timeout (segundos)"
                         mode: "rectangle"
-                        input_filter: "float"
+                        input_filter: "int"
                         icon_right: "timer"
                         helper_text: "Padrão: 1s"
                         helper_text_mode: "on_focus"
@@ -235,7 +235,7 @@ MDScreen:
                         ScanResultLabel:
                             id: result_label
                             text: "Aguardando início da varredura..."
-                            markup: True
+                            markup: False
                             size_hint_y: None
                             height: self.texture_size[1]
 
@@ -307,6 +307,8 @@ class ScannerApp(MDApp):
 
     def build(self):
         # Configurações iniciais da interface
+        self.scan_process = None
+        self.cancel_requested = False
         self.theme_cls.theme_style = "Dark"
         self.theme_cls.primary_palette = "BlueGray"
         Window.bind(on_key_down=self.on_key_down)  # Atalhos de teclado
@@ -368,6 +370,7 @@ class ScannerApp(MDApp):
         # Inicia a execução do scan
         if self.scanning:
             return
+        self.cancel_requested = False
 
         # Monta o comando do script bash
         cmd = [
@@ -404,15 +407,20 @@ class ScannerApp(MDApp):
         self.progress_value = 0
 
     def run_scan(self, cmd):
-        # Executa o comando de varredura e atualiza UI
+        # Combine stderr with stdout so a full error pipe cannot deadlock the child.
         try:
-            self.scan_process = Popen(cmd, stdout=PIPE, stderr=PIPE, universal_newlines=True)
-            for line in self.scan_process.stdout:
+            if self.cancel_requested:
+                return
+            process = Popen(cmd, stdout=PIPE, stderr=STDOUT, text=True, bufsize=1)
+            self.scan_process = process
+            if self.cancel_requested and process.poll() is None:
+                process.terminate()
+            for line in process.stdout:
                 Clock.schedule_once(lambda dt, l=line: self.update_ui(l))
-            self.scan_process.wait()
-            Clock.schedule_once(lambda dt: self.complete_scan())
-        except Exception as e:
-            Clock.schedule_once(lambda dt: self.show_error(str(e)))
+            return_code = process.wait()
+            Clock.schedule_once(lambda dt, code=return_code: self.complete_scan(code))
+        except Exception as exc:
+            Clock.schedule_once(lambda dt, message=str(exc): self.show_error(message))
 
     def update_ui(self, line):
         # Atualiza o resultado na tela e a barra de progresso
@@ -424,26 +432,37 @@ class ScannerApp(MDApp):
             except:
                 pass
 
-    def complete_scan(self):
-        # Finaliza o processo de varredura
+    def complete_scan(self, return_code=0):
+        # Finalize once, even if cancellation and the worker finish concurrently.
+        if not self.scanning:
+            return
         self.scanning = False
         self.root.ids.cancel_button.disabled = True
         self.root.ids.progress_bar.opacity = 0
-        toast("Varredura concluída!")
+        self.scan_process = None
+        if self.cancel_requested:
+            toast("Varredura cancelada!")
+        elif return_code == 0:
+            toast("Varredura concluída!")
+        else:
+            toast(f"Varredura encerrada com código {return_code}.")
 
     def cancel_scan(self):
-        # Cancela a varredura em andamento
-        if hasattr(self, 'scan_process'):
+        # Terminate the child process and wait for it before releasing UI state.
+        if not self.scanning:
+            return
+        self.cancel_requested = True
+        process = self.scan_process
+        if process is not None and process.poll() is None:
             try:
-                self.scan_process.terminate()
-                self.scan_process.wait(timeout=2)
-            except:
-                try:
-                    self.scan_process.kill()
-                except:
-                    pass
-        self.complete_scan()
-        toast("Varredura cancelada!")
+                process.terminate()
+                process.wait(timeout=2)
+            except TimeoutExpired:
+                process.kill()
+                process.wait()
+            except OSError as exc:
+                logger.warning("Falha ao cancelar a varredura: %s", exc)
+        self.complete_scan(-1)
 
     def show_error(self, message):
         # Exibe diálogo de erro
@@ -453,7 +472,7 @@ class ScannerApp(MDApp):
             buttons=[MDFlatButton(text="OK", on_release=lambda x: self.dialog.dismiss())]
         )
         self.dialog.open()
-        self.complete_scan()
+        self.complete_scan(-1)
 
     def clear_output(self):
         # Limpa os resultados exibidos

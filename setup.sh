@@ -1,45 +1,49 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-echo "  ####     ####      ##     ##  ##   ######   ##  ##             ####    ######   ######   ##  ##   #####"
-echo " ##  ##   ##  ##    ####    ### ##       ##   ##  ##            ##  ##   ##         ##     ##  ##   ##  ##"
-echo " ##       ##       ##  ##   ######      ##    ##  ##            ##       ##         ##     ##  ##   ##  ##"
-echo "  ####    ##       ######   ######     ##      ####              ####    ####       ##     ##  ##   #####"
-echo "     ##   ##       ##  ##   ## ###    ##        ##                  ##   ##         ##     ##  ##   ##"
-echo " ##  ##   ##  ##   ##  ##   ##  ##   ##         ##              ##  ##   ##         ##     ##  ##   ##"
-echo "  ####     ####    ##  ##   ##  ##   ######     ##               ####    ######     ##      ####    ##"
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
 echo "Scanzy - Scanner de portas"
-echo "🔧 Iniciando setup do ambiente para o Scanzy..."
+echo "Iniciando setup do ambiente..."
 
-# Verifica se está em um sistema baseado em Debian
-if ! command -v apt &>/dev/null; then
-  echo "❌ Este script é compatível apenas com distribuições baseadas em Debian (Ubuntu, Kali, etc)."
-  echo "ℹ️  Para outras distros, instale manualmente: bash, python3, pip3, netcat, bc"
-  exit 1
+if ! command -v apt-get >/dev/null 2>&1; then
+    echo "Este setup automático requer uma distribuição baseada em Debian." >&2
+    echo "Em outras distribuições, instale manualmente: Bash 4.3+, Python 3, pip, venv e netcat." >&2
+    exit 1
 fi
 
-echo "📦 Atualizando pacotes do sistema..."
-sudo apt update -y
+SUDO=()
+if ((EUID != 0)); then
+    command -v sudo >/dev/null 2>&1 || {
+        echo "sudo não está disponível; execute como root ou instale sudo." >&2
+        exit 1
+    }
+    SUDO=(sudo)
+fi
 
-echo "📦 Instalando dependências do sistema..."
-sudo apt install -y python3 python3-pip python3-venv python3-dev build-essential \
-                    bash netcat bc jq libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev \
-                    libsdl2-ttf-dev libmtdev-dev libgl1-mesa-dev libgles2-mesa-dev \
-                    libgstreamer1.0 libgstreamer1.0-dev xclip xsel ffmpeg
+echo "Atualizando índices de pacotes..."
+"${SUDO[@]}" apt-get update
 
-echo "🐍 Criando e ativando ambiente virtual..."
+echo "Instalando dependências do sistema..."
+"${SUDO[@]}" apt-get install -y \
+    python3 python3-pip python3-venv python3-dev build-essential \
+    bash netcat-openbsd \
+    libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev \
+    libmtdev-dev libgl1-mesa-dev libgles2-mesa-dev \
+    libgstreamer1.0-0 libgstreamer1.0-dev xclip xsel ffmpeg
+
+echo "Criando ambiente virtual Python..."
 python3 -m venv .venv
+# shellcheck disable=SC1091
 source .venv/bin/activate
 
-echo "🐍 Instalando dependências Python do projeto..."
-pip install --upgrade pip
-pip install -r requirements.txt
+echo "Instalando dependências Python..."
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 
-echo ""
-echo "✅ Ambiente configurado com sucesso!"
-echo ""
-echo "📂 Para executar via terminal (modo CLI):"
-echo "   ./scanzy.sh <alvo> [faixa_de_portas] [opções]"
-echo ""
-echo "🖥️  Para executar a interface gráfica (modo GUI):"
-echo "   ./scanzy.sh --gui"
+echo
+echo "Ambiente configurado."
+echo "CLI: ./scanzy.sh <host> [portas/faixa] [opções]"
+echo "GUI: ./scanzy.sh --gui"
