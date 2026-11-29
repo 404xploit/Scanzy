@@ -66,6 +66,7 @@ validate_uint() {
 
 parse_ports() {
     local input="$1" token start_text end_text start end port
+    local -a tokens=()
     local -A seen=()
     PORTS_TO_SCAN=()
 
